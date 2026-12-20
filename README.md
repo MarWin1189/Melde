@@ -1,0 +1,73 @@
+# Melde
+
+Melde ist ein Kartenspiel mit Skatkarten für 3 oder 4 Spieler. Du spielst im Browser (auch am Handy) gegen den Computer. Es braucht keinen Server und keine Abhängigkeiten.
+
+## Spielen
+
+Öffne `index.html` im Browser, oder aktiviere GitHub Pages (siehe unten).
+
+## Regeln
+
+**Karten**
+
+- 32 Skatkarten
+- 3 Spieler: je 10 Karten (3-3-4), 2 im Skat. Der Ansager spielt allein, die anderen zwei sind ein Team.
+- 4 Spieler: je 8 Karten (3-3-2), kein Skat, zwei feste Teams. Die Partner sitzen sich gegenüber.
+
+**Trumpf** (von hoch nach niedrig)
+
+1. Kreuz-Dame (immer die höchste)
+2. Spitze (die 7 der Trumpffarbe)
+3. Pik-, Herz-, Karo-Dame
+4. Kreuz-, Pik-, Herz-, Karo-Bube
+5. Ass, 10, König, 9, 8 der Trumpffarbe
+
+Die übrigen Farben gehen Ass, 10, König, 9, 8, 7.
+
+**Augen:** Ass 11, 10 = 10, König 4, Dame 3, Bube 2, insgesamt 120. Zum Gewinnen braucht man 61.
+
+**Reizen**
+
+- Angesagt wird die Zahl der Trümpfe: die meisten Karten einer Farbe (mit der 7, ohne Damen und Buben) plus alle Damen und Buben.
+- Die niedrigste Ansage ist 5. Man geht immer höher, sagt aber nie mehr an, als man hat.
+- Der Ablauf ist wie beim Skat. Bei Gleichstand hat Kreuz Vorrang, sonst der Vorhand.
+- Der Gewinner sagt die Trumpffarbe an, bevor er den Skat aufnimmt.
+- Haben alle gepasst, wird eingepasst und neu gegeben.
+
+**Skat (3 Spieler):** Der Ansager nimmt die 2 Karten auf und legt 2 ab. Nicht erlaubt sind zwei 10er, zwei Asse oder 10 plus Ass.
+
+**Spiel:** Die Vorhand spielt aus. Man muss bedienen, sonst mit Trumpf stechen, sonst darf man frei abwerfen.
+
+**Punkte**
+
+- Karo, Herz, Pik: 2 Punkte, Kreuz: 4 Punkte.
+- Über 90 Augen: +2 Punkte. Alle 120 Augen: +4 Punkte.
+- Verloren: Die Gegner bekommen das Doppelte, bei unter 30 Augen noch einmal das Doppelte.
+- Wer 12 Punkte erreicht, gewinnt die Partie. Die anderen bekommen einen Kopf, dann beginnt alles bei 0.
+
+**Kontra, Re, Klopfen, Bock**
+
+- Kontra (nur die Gegner) verdoppelt, Re (nur der Ansager) verdoppelt noch einmal.
+- Klopfen: Der Ansager muss alle Stiche machen. Gelingt das, bekommen die Gegner 4 Köpfe, sonst er 8. Gegenklopfen verdoppelt die Köpfe. Es zählen nur Köpfe.
+- Nach Kontra und Re folgen 3 (bei 3 Spielern) oder 4 (bei 4 Spielern) Bockspiele, in denen alles doppelt zählt.
+
+## Entwicklung
+
+Die Quellen liegen in `src/`:
+
+- `engine.js`: Spielregeln, Reizen, Wertung und Computer-Spieler (ohne Oberfläche)
+- `ui.js`: Oberfläche und Spielablauf
+- `template.html`: Seite und Gestaltung
+
+```
+npm test       # Regeltests und 8000 simulierte Spiele
+npm run build  # baut index.html neu
+```
+
+Zum Entwickeln braucht man nur Node.js (ab Version 18).
+
+## GitHub Pages
+
+1. Repository auf GitHub anlegen und den Inhalt hochladen.
+2. Unter *Settings → Pages* als Quelle *GitHub Actions* wählen.
+3. Der Workflow in `.github/workflows/pages.yml` testet, baut und veröffentlicht die Seite bei jedem Push auf `main`.
