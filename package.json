@@ -5,6 +5,6 @@
   "private": true,
   "scripts": {
     "build": "node build.js",
-    "test": "node test.js"
+    "test": "node test.js && node test-game.js && node test-net.js"
   }
 }

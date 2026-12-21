@@ -170,7 +170,40 @@ function discardOk(a, b) {
   var full = function (c) { return c.r === 'A' || c.r === '10'; };
   return !(full(a) && full(b));
 }
+// Trumpfgrenze: Wer allein spielt, darf nach dem Ablegen nicht 10 Trümpfe behalten (nur 9),
+// außer er hat inklusive Skat 12 Trümpfe, dann muss er mit 10 spielen.
+function trumpCount(h, T) { return h.filter(function (c) { return isTrump(c, T); }).length; }
+function discardTrumpNeed(hand12, T) {
+  var t = trumpCount(hand12, T);
+  if (t >= 12) return 0;
+  return Math.max(0, Math.min(2, t - 9));
+}
+function discardTrumpOk(hand12, cards, T) {
+  var d = cards.filter(function (c) { return isTrump(c, T); }).length;
+  return d >= discardTrumpNeed(hand12, T);
+}
 function aiDiscard(hand, T) {
+  var asc = hand.slice().sort(function (a, b) { return cardCost(a, T) - cardCost(b, T); });
+  var need = discardTrumpNeed(hand, T);
+  var tr = asc.filter(function (c) { return isTrump(c, T); }), nt = asc.filter(function (c) { return !isTrump(c, T); });
+  var pick = tr.slice(0, need);
+  var rest = nt.concat(tr.slice(need));
+  for (var i = 0; i < rest.length && pick.length < 2; i++) {
+    if (pick.length === 1 && !discardOk(pick[0], rest[i])) continue;
+    pick.push(rest[i]);
+  }
+  return pick;
+}
+function aiSwapGive(hand, T) {
+  var tr = hand.filter(function (c) { return isTrump(c, T); }).sort(function (a, b) { return trumpPower(a, T) - trumpPower(b, T); });
+  return tr[0];
+}
+function aiSwapReturn(hand, T, nonTrumpOnly) {
+  var nt = hand.filter(function (c) { return !isTrump(c, T); });
+  var pool = nt.length ? nt : hand;
+  return pool.slice().sort(function (a, b) { return PTS[b.r] - PTS[a.r] || cardCost(b, T) - cardCost(a, T); })[0];
+}
+function aiDiscardOld(hand, T) {
   var arr = hand.slice().sort(function (a, b) {
     var sa = isTrump(a, T) ? 1000 + trumpPower(a, T) : SUIT_POW[a.r];
     var sb = isTrump(b, T) ? 1000 + trumpPower(b, T) : SUIT_POW[b.r];
@@ -302,7 +335,8 @@ var E = {
   trumpChoices: trumpChoices, discardOk: discardOk, aiDiscard: aiDiscard, legalCards: legalCards,
   illegalReason: illegalReason, trickWinner: trickWinner, trickPts: trickPts, aiPlay: aiPlay,
   hasKD: hasKD, knockWorthy: knockWorthy, counterWorthy: counterWorthy, kontraWorthy: kontraWorthy,
-  reWorthy: reWorthy, gameResult: gameResult
+  reWorthy: reWorthy, gameResult: gameResult, trumpCount: trumpCount, discardTrumpNeed: discardTrumpNeed,
+  discardTrumpOk: discardTrumpOk, aiSwapGive: aiSwapGive, aiSwapReturn: aiSwapReturn, cardCost: cardCost
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = E; else root.E = E;
 })(typeof window !== 'undefined' ? window : this);

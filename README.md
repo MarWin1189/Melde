@@ -1,6 +1,14 @@
 # Melde
 
-Melde ist ein Kartenspiel mit Skatkarten für 3 oder 4 Spieler. Du spielst im Browser (auch am Handy) gegen den Computer. Es braucht keinen Server und keine Abhängigkeiten.
+Melde ist ein Kartenspiel mit Skatkarten für 3 oder 4 Spieler. Du spielst im Browser (auch am Handy) allein gegen den Computer oder online mit Freunden. Es braucht keinen eigenen Server und kein Konto.
+
+## Mehrspieler
+
+- Einer eröffnet einen Raum (3 oder 4 Spieler) und schickt den Code oder Link an die anderen.
+- Die Spieler verbinden sich direkt miteinander (WebRTC über PeerJS). Der Gastgeber führt das Spiel, jeder sieht nur seine eigenen Karten.
+- Freie Plätze übernimmt der Computer. Wer den Raum verlässt, wird durch den Computer ersetzt.
+- Im Raum gibt es einen Chat.
+- Braucht Internet und ein geladenes PeerJS (jsDelivr). In sehr strengen Netzen (Firmen-WLAN, manche Mobilfunknetze) kann die Verbindung scheitern, weil kein TURN-Server eingerichtet ist.
 
 ## Spielen
 
@@ -36,6 +44,13 @@ Die übrigen Farben gehen Ass, 10, König, 9, 8, 7.
 
 **Skat (3 Spieler):** Der Ansager nimmt die 2 Karten auf und legt 2 ab. Nicht erlaubt sind zwei 10er, zwei Asse oder 10 plus Ass.
 
+**Zu viele Trümpfe**
+
+- Man darf nicht alle Karten als Trumpf haben (10 bei 3 Spielern, 8 bei 4 Spielern). Wer mit Partner spielt, gibt dann einen Trumpf an ihn ab und bekommt verdeckt eine Karte zurück (kein Trumpf).
+- Wer allein spielt, muss nach dem Skat so ablegen, dass höchstens 9 Trümpfe bleiben. Hat er inklusive Skat 12 Trümpfe, spielt er mit 10.
+- Wer mit Partner spielt und nur einen Trumpf hat, darf ihn dem Partner geben. Der Trumpf wird den Gegnern gezeigt, der Partner gibt verdeckt eine Karte zurück.
+- Das wird nach dem Reizen und der Trumpfansage geprüft.
+
 **Spiel:** Die Vorhand spielt aus. Man muss bedienen, sonst mit Trumpf stechen, sonst darf man frei abwerfen.
 
 **Punkte**
@@ -47,7 +62,7 @@ Die übrigen Farben gehen Ass, 10, König, 9, 8, 7.
 
 **Kontra, Re, Klopfen, Bock**
 
-- Kontra (nur die Gegner) verdoppelt, Re (nur der Ansager) verdoppelt noch einmal.
+- Kontra (nur die Gegner) verdoppelt, Re (nur der Ansager) verdoppelt noch einmal. Klopfen, Kontra, Re und Gegenklopfen sind Knöpfe oben links am Tisch und gelten bis zur ersten ausgespielten Karte.
 - Klopfen: Der Ansager muss alle Stiche machen. Gelingt das, bekommen die Gegner 4 Köpfe, sonst er 8. Gegenklopfen verdoppelt die Köpfe. Es zählen nur Köpfe.
 - Nach Kontra und Re folgen 3 (bei 3 Spielern) oder 4 (bei 4 Spielern) Bockspiele, in denen alles doppelt zählt.
 
@@ -56,11 +71,13 @@ Die übrigen Farben gehen Ass, 10, König, 9, 8, 7.
 Die Quellen liegen in `src/`:
 
 - `engine.js`: Spielregeln, Reizen, Wertung und Computer-Spieler (ohne Oberfläche)
-- `ui.js`: Oberfläche und Spielablauf
+- `game.js`: Spielablauf auf der Seite des Gastgebers (eigene Sicht pro Spieler)
+- `net.js`: Räume, Lobby, Chat und Verbindung (PeerJS)
+- `ui.js`: Oberfläche, Ton, Chat
 - `template.html`: Seite und Gestaltung
 
 ```
-npm test       # Regeltests und 8000 simulierte Spiele
+npm test       # Regeltests, simulierte Spiele und Mehrspieler-Tests
 npm run build  # baut index.html neu
 ```
 
