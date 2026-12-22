@@ -135,17 +135,17 @@ function createGame(cfg) {
     var w = E.bidWho(bd), seat = w.seat, h = g.hands[seat], m = E.maxCnt(h);
     var limit = n === 3 ? 10 : 8;
     var aiFn = function () { doBid(E.aiBidAction(bd, g.hands)); };
-    var generic = M.names[seat] + (w.role === 'sager' ? ' reizt …' : ' überlegt …');
+    var generic = '';
     if (!M.human[seat]) { setMsg(generic); return ask(seat, null, null, aiFn); }
     var info = '';
     var prompt, text, opts = [];
     if (w.role === 'sager') {
       for (var v = Math.max(5, bd.cur + 1); v <= limit; v++) opts.push(v);
       prompt = { type: 'bidSager', opts: opts, canClaimK: E.canClaimK(bd, g.hands), cur: bd.cur, max: limit };
-      text = (bd.cur >= 5 ? M.names[bd.hearer] + ' geht bei ' + bd.cur + ' mit. ' : '') + 'Du bist mit Reizen dran.';
+      text = (bd.cur >= 5 ? M.names[bd.hearer] + ' geht bei ' + bd.cur + ' mit. ' : '') + 'Dein Gebot:';
     } else {
       prompt = { type: 'bidHearer', cur: bd.cur, max: limit };
-      text = M.names[bd.ord[bd.k]] + ' sagt ' + bd.cur + '. Gehst du mit?';
+      text = 'Gehst du bei ' + bd.cur + ' mit?';
     }
     var per = {}; per[seat] = text; setMsg(generic, per);
     ask(seat, prompt, function (a) {

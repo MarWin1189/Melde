@@ -69,8 +69,10 @@ var bubT = {};
 function bubble(seat, txt) {
   var v = V(); if (!v) return;
   var el = seat === v.you ? $('bub0') : document.querySelector('#seat' + seat + ' .bubble');
+  if (v.phase === 'bid') { S.bids = S.bids || {}; S.bids[seat] = txt; }
   if (!el) return; el.textContent = txt; el.classList.add('show');
-  clearTimeout(bubT[seat]); bubT[seat] = setTimeout(function () { el.classList.remove('show'); }, 1800);
+  clearTimeout(bubT[seat]);
+  if (v.phase !== 'bid') bubT[seat] = setTimeout(function () { el.classList.remove('show'); }, 1800);
 }
 function posOf(seat) {
   var v = V(), rel = (seat - v.you + v.n) % v.n;
@@ -154,7 +156,6 @@ function renderTrick() {
 function renderInfo() {
   var v = V(), i = $('info'); i.innerHTML = '';
   function pill(t, cls) { var p = document.createElement('span'); p.className = 'pill ' + (cls || ''); p.innerHTML = t; i.appendChild(p); }
-  if (v.trump) pill(SYM[v.trump] + ' Trumpf', 'sym');
   if (v.knock) pill(v.counter ? 'Klopf + Gegenklopf' : 'Geklopft', 'hot');
   if (v.kontra) pill(v.re ? 'Kontra + Re' : 'Kontra', 'hot');
   if (v.bockGame) pill('Bock ×2', 'hot');
@@ -165,7 +166,7 @@ function renderHand() {
   var v = V(), el = $('hand'); el.innerHTML = '';
   var byId = {}; v.hand.forEach(function (c) { byId[c.id] = c; });
   var hand = S.order.map(function (id) { return byId[id]; }).filter(Boolean), n = hand.length;
-  var W = el.clientWidth || 340, cw = 64;
+  var W = el.clientWidth || 340, cw = 76;
   var step = n > 1 ? Math.min(cw + 6, (W - cw) / (n - 1)) : 0;
   var off = (W - (step * (n - 1) + cw)) / 2;
   layout = { step: step, off: off, n: n };
@@ -249,6 +250,8 @@ function onState(v) {
   if (v.preLeft) S.preEnd = Date.now() + v.preLeft;
   closeModalIfGame(v);
   renderAll();
+  if (v.phase !== 'bid') { S.bids = {}; $('bub0').classList.remove('show'); }
+  else Object.keys(S.bids || {}).forEach(function (k) { bubble(+k, S.bids[k]); });
   (v.events || []).forEach(function (e) { bubble(e.seat, e.txt); });
   if (v.phase === 'end' && v.result) showResult(v);
 }
