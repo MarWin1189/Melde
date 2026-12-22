@@ -1,7 +1,7 @@
 {
   "name": "melde",
   "version": "1.0.0",
-  "description": "Melde: ein Kartenspiel mit Skatkarten für 3 oder 4 Spieler gegen den Computer",
+  "description": "Melde: ein Kartenspiel mit Spielkarten für 3 oder 4 Spieler gegen den Computer",
   "private": true,
   "scripts": {
     "build": "node build.js",

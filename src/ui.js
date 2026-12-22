@@ -12,26 +12,55 @@ function V() { return S.v; }
 function send(a) { if (S.mode === 'host') S.H.act(a); else if (S.mode === 'guest') S.J.act(a); }
 
 // ---------- Ton ----------
-var AC = null;
+var AC = null, wavUrl = null, pool = [], poolI = 0;
 function audio() {
-  try { if (!AC) { var C = window.AudioContext || window.webkitAudioContext; if (C) AC = new C(); } if (AC && AC.state === 'suspended') AC.resume(); } catch (e) {}
+  try {
+    if (!AC) { var C = window.AudioContext || window.webkitAudioContext; if (C) AC = new C(); }
+    if (AC && AC.state !== 'running') AC.resume();
+  } catch (e) {}
   return AC;
 }
-function slap() {
-  if (!S.sound) return; var ac = audio(); if (!ac) return;
+// Ersatz: ein kurzes Klack als WAV, falls Web Audio nicht läuft
+function makeWav() {
+  var sr = 22050, len = Math.floor(sr * 0.12), buf = new ArrayBuffer(44 + len * 2), dv = new DataView(buf);
+  function str(o, s) { for (var i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); }
+  str(0, 'RIFF'); dv.setUint32(4, 36 + len * 2, true); str(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, sr, true); dv.setUint32(28, sr * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); str(36, 'data'); dv.setUint32(40, len * 2, true);
+  for (var i = 0; i < len; i++) {
+    var e = Math.pow(1 - i / len, 3), th = Math.sin(2 * Math.PI * (110 + 60 * (1 - i / len)) * i / sr) * 0.5;
+    var s = ((Math.random() * 2 - 1) * 0.7 + th) * e; dv.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s)) * 30000, true);
+  }
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+function slapAudioTag() {
   try {
-    var t = ac.currentTime, len = Math.floor(ac.sampleRate * 0.09), buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
-    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
-    var src = ac.createBufferSource(); src.buffer = buf;
-    var bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2200; bp.Q.value = 0.8;
-    var g = ac.createGain(); g.gain.setValueAtTime(0.55, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
-    src.connect(bp); bp.connect(g); g.connect(ac.destination); src.start(t);
-    var o = ac.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.06);
-    var g2 = ac.createGain(); g2.gain.setValueAtTime(0.4, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
-    o.connect(g2); g2.connect(ac.destination); o.start(t); o.stop(t + 0.1);
+    if (!wavUrl) { wavUrl = makeWav(); for (var i = 0; i < 4; i++) pool.push(new Audio(wavUrl)); }
+    var a = pool[poolI++ % pool.length]; a.currentTime = 0; var p = a.play(); if (p && p.catch) p.catch(function () {});
   } catch (e) {}
 }
-document.addEventListener('pointerdown', function () { audio(); }, { once: true });
+function slapWebAudio(ac) {
+  var t = ac.currentTime, len = Math.floor(ac.sampleRate * 0.09), buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+  for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+  var src = ac.createBufferSource(); src.buffer = buf;
+  var bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2200; bp.Q.value = 0.8;
+  var g = ac.createGain(); g.gain.setValueAtTime(0.55, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+  src.connect(bp); bp.connect(g); g.connect(ac.destination); src.start(t);
+  var o = ac.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.06);
+  var g2 = ac.createGain(); g2.gain.setValueAtTime(0.4, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+  o.connect(g2); g2.connect(ac.destination); o.start(t); o.stop(t + 0.1);
+}
+function slap() {
+  if (!S.sound) return;
+  var ac = audio();
+  try {
+    if (ac && ac.state === 'running') { slapWebAudio(ac); return; }
+    if (ac && ac.resume) { ac.resume().then(function () { if (ac.state === 'running') slapWebAudio(ac); else slapAudioTag(); }, slapAudioTag); return; }
+  } catch (e) {}
+  slapAudioTag();
+}
+// Bei jeder Berührung wieder freischalten, damit der Ton nicht irgendwann verstummt
+['pointerdown', 'touchend', 'keydown', 'click'].forEach(function (ev) { document.addEventListener(ev, function () { if (S.sound) audio(); }, true); });
+document.addEventListener('visibilitychange', function () { if (!document.hidden && S.sound) audio(); });
 
 // ---------- Hilfen ----------
 var toastT = null;
@@ -140,12 +169,10 @@ function renderHand() {
   var step = n > 1 ? Math.min(cw + 6, (W - cw) / (n - 1)) : 0;
   var off = (W - (step * (n - 1) + cw)) / 2;
   layout = { step: step, off: off, n: n };
-  var legal = null, p = v.prompt;
-  if (p && p.type === 'play' && !S.sent) legal = E.legalCards(v.hand, v.trick, v.trump).map(function (c) { return c.id; });
+  var p = v.prompt;
   hand.forEach(function (c, i) {
     var d = cardEl(c); d.style.left = (off + i * step) + 'px'; d.dataset.id = c.id; d.style.zIndex = i + 1; d.tabIndex = 0;
     if (S.sel.indexOf(c.id) >= 0) d.classList.add('sel');
-    if (legal && legal.indexOf(c.id) < 0) d.classList.add('dim');
     if (v.newIds && v.newIds.indexOf(c.id) >= 0) d.classList.add('new');
     attachDrag(d, c.id, i);
     d.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onCardTap(c.id); } });
@@ -268,11 +295,11 @@ function onCardTap(id) {
   var v = V(); if (!v) return;
   var card = v.hand.filter(function (c) { return c.id === id; })[0]; if (!card) return;
   var p = v.prompt;
-  if (!p) { if (v.phase === 'play') toast('Du bist noch nicht dran.'); return; }
+  if (!p) return;
   if (p.type === 'play') {
     if (S.sent) return;
     var legal = E.legalCards(v.hand, v.trick, v.trump);
-    if (!legal.some(function (c) { return c.id === id; })) { toast(E.illegalReason(v.hand, card, v.trick, v.trump)); return; }
+    if (!legal.some(function (c) { return c.id === id; })) { toast('Diese Karte darfst du jetzt nicht spielen.'); return; }
     S.sent = true; send({ t: 'play', id: id }); return;
   }
   if (p.type === 'discard') {
@@ -285,6 +312,7 @@ function onCardTap(id) {
     S.sel = S.sel[0] === id ? [] : [id]; renderHand(); renderActions(); return;
   }
   if (p.type === 'swapReturn') {
+    if (p.mustTrump && !E.isTrump(card, v.trump)) { toast('Gib einen Trumpf zurück, sonst hättest du nur Trümpfe.'); return; }
     if (p.nonTrump && E.isTrump(card, v.trump) && v.hand.some(function (c) { return !E.isTrump(c, v.trump); })) { toast('Gib eine Karte zurück, die kein Trumpf ist.'); return; }
     S.sel = S.sel[0] === id ? [] : [id]; renderHand(); renderActions();
   }
@@ -304,7 +332,7 @@ function showResult(v) {
 function getName() { var el = $('nameIn'); var n = el ? el.value.trim() : ''; if (n) { S.name = n; store('melde-name', n); } return S.name || 'Spieler'; }
 function startScreen(code) {
   S.name = S.name || store('melde-name') || '';
-  showModal('<div class="suits">♣ ♠ <span class="r">♥ ♦</span></div><h2>Melde</h2><p>Das Kartenspiel mit Skatkarten. Reize mit der Zahl deiner Trümpfe, spiele Stiche und sammle 12 Punkte.</p>' +
+  showModal('<div class="suits">♣ ♠ <span class="r">♥ ♦</span></div><h2>Melde</h2>' +
     '<label for="nameIn">Dein Name</label><input type="text" id="nameIn" maxlength="14" placeholder="Name" value="' + esc(S.name) + '" autocomplete="off">' +
     '<h3>Allein gegen den Computer</h3><div class="row"><button class="btn" id="s3">3 Spieler</button><button class="btn" id="s4">4 Spieler</button></div>' +
     '<h3>Mit Freunden spielen</h3><div class="row"><button class="btn alt" id="mFriends">Raum eröffnen oder beitreten</button></div>' +
@@ -404,16 +432,17 @@ function lobbyScreen() {
 }
 function rules(fromStart) {
   showModal('<h2>Regeln</h2>' +
-    '<h3>Karten</h3><ul><li>32 Skatkarten. 3 Spieler: je 10 Karten und 2 im Skat. 4 Spieler: je 8 Karten, zwei feste Teams (Partner sitzen gegenüber).</li>' +
+    '<h3>Karten</h3><ul><li>32 Spielkarten. 3 Spieler: je 10 Karten und 2 Drückerkarten. 4 Spieler: je 8 Karten, zwei feste Teams (Partner sitzen gegenüber).</li>' +
     '<li>Trumpf von hoch nach niedrig: Kreuz-Dame, die 7 der Trumpffarbe (Spitze), Pik-, Herz-, Karo-Dame, Kreuz-, Pik-, Herz-, Karo-Bube, dann Ass, 10, König, 9, 8 der Trumpffarbe.</li>' +
     '<li>Augen: Ass 11, 10 = 10, König 4, Dame 3, Bube 2, insgesamt 120. Zum Gewinnen braucht man 61.</li></ul>' +
-    '<h3>Reizen</h3><ul><li>Angesagt wird die Zahl der Trümpfe: die meisten Karten einer Farbe (mit der 7, ohne Damen und Buben) plus alle Damen und Buben. Ab 5, immer höher, nie mehr als man hat.</li>' +
-    '<li>Ablauf wie beim Skat. Bei Gleichstand hat Kreuz Vorrang, sonst der Vorhand. Wer gewinnt, sagt die Trumpffarbe an.</li>' +
+    '<h3>Reizen</h3><ul><li>Angesagt wird die Zahl der Trümpfe: die meisten Karten einer Farbe (mit der 7, ohne Damen und Buben) plus alle Damen und Buben. Ab 5, immer höher.</li>' +
+    '<li>Du darfst bis zur Kartenzahl reizen (3 Spieler: bis 10, 4 Spieler: bis 8), auch wenn du weniger hast. Das ist dein Risiko. Hast du am Ende (bei 3 Spielern nach dem Aufnehmen der Drückerkarten) weniger Trümpfe als angesagt, ist das Spiel verloren.</li>' +
+    '<li>Es wird reihum gereizt: Wer eine Zahl sagt, wird vom anderen mit „Ja“ gehalten oder ist weg. Bei Gleichstand hat Kreuz Vorrang, sonst der Vorhand. Wer gewinnt, sagt die Trumpffarbe an.</li>' +
     '<li>Alle gepasst: eingepasst und neu gegeben.</li></ul>' +
     '<h3>Zu viele Trümpfe</h3><ul><li>Man darf nicht alle Karten als Trumpf haben (10 bei 3 Spielern, 8 bei 4 Spielern). Wer mit Partner spielt, gibt dann einen Trumpf an ihn ab und bekommt verdeckt eine Karte zurück.</li>' +
-    '<li>Wer allein spielt und nach dem Skat 10 Trümpfe hätte, muss so ablegen, dass nur 9 bleiben. Hat er inklusive Skat 12, spielt er mit 10.</li>' +
+    '<li>Wer allein spielt und nach den Drückerkarten 10 Trümpfe hätte, muss so ablegen, dass nur 9 bleiben. Hat er inklusive Drückerkarten 12, spielt er mit 10.</li>' +
     '<li>Wer mit Partner spielt und nur einen Trumpf hat, darf ihn dem Partner geben. Der Trumpf wird den Gegnern gezeigt, der Partner gibt verdeckt eine Karte zurück.</li></ul>' +
-    '<h3>Skat und Spiel</h3><ul><li>3 Spieler: Der Ansager nimmt die 2 Karten auf und legt 2 ab. Nicht erlaubt: zwei 10er, zwei Asse oder 10 plus Ass.</li>' +
+    '<h3>Drückerkarten und Spiel</h3><ul><li>3 Spieler: Der Ansager nimmt die 2 Karten auf und legt 2 ab. Nicht erlaubt: zwei 10er, zwei Asse oder 10 plus Ass.</li>' +
     '<li>Die Vorhand spielt aus. Bedienen ist Pflicht, sonst mit Trumpf stechen, sonst frei abwerfen. Tippe eine Karte einmal an, um sie auszuspielen.</li></ul>' +
     '<h3>Punkte</h3><ul><li>Karo, Herz, Pik: 2 Punkte, Kreuz: 4. Über 90 Augen +2, alle 120 +4.</li>' +
     '<li>Verloren: Gegner bekommen das Doppelte, unter 30 Augen nochmal das Doppelte.</li>' +
@@ -465,6 +494,15 @@ $('bNew').addEventListener('click', function () {
   showModal('<h2>Neu starten?</h2><p>Das Spiel wird beendet' + (S.multi ? ' und du verlässt den Raum' : '') + '. Punkte und Köpfe gehen verloren.</p><div class="row"><button class="btn" id="mY">Neu starten</button><button class="btn alt" id="mN">Weiterspielen</button></div>');
   $('mY').addEventListener('click', function () { teardown(); startScreen(); });
   $('mN').addEventListener('click', function () { closeModal(); if (S.v && S.v.phase === 'end' && S.v.result) showResult(S.v); else if (S.lobbyOpen) lobbyScreen(); });
+});
+$('bLast').addEventListener('click', function () {
+  var v = V(); if (!v || !v.lastTrick) { toast('Es gab noch keinen Stich.'); return; }
+  var lt = v.lastTrick;
+  showModal('<h2>Letzter Stich</h2><div class="lt">' + lt.cards.map(function (x) {
+    return '<div class="ltc' + (x.seat === lt.winner ? ' win' : '') + '"><span class="ltn">' + (x.seat === lt.winner ? '★ ' : '') + esc(v.names[x.seat]) + '</span><span class="ltcard" data-i="' + x.card.id + '"></span></div>';
+  }).join('') + '</div><p class="note">' + esc(v.names[lt.winner]) + ' hat den Stich gemacht.</p><div class="row"><button class="btn" id="mClose">Schließen</button></div>');
+  lt.cards.forEach(function (x) { var h = document.querySelector('.ltcard[data-i="' + x.card.id + '"]'); if (h) h.appendChild(cardEl(x.card)); });
+  $('mClose').addEventListener('click', function () { closeModal(); if (v.phase === 'end' && S.v && S.v.result) showResult(S.v); });
 });
 $('bSort').addEventListener('click', function () { var v = V(); if (v) { S.order = E.sortHand(v.hand, v.trump).map(function (c) { return c.id; }); renderHand(); } });
 window.addEventListener('resize', function () { if (V()) renderHand(); });

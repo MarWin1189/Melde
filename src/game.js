@@ -46,6 +46,13 @@ function createGame(cfg) {
     };
   }
 
+  function lastTrickInfo() {
+    var done = g.tricks.slice();
+    if (g.trick.length === n && g.winSeat !== null) done.pop();
+    var t = done[done.length - 1];
+    return t ? { cards: t.cards, winner: t.winner } : null;
+  }
+
   function view(seat) {
     var p = pending && pending.seat === seat ? pending.prompt : null;
     return {
@@ -58,6 +65,7 @@ function createGame(cfg) {
       prompt: p, msg: msg.per[seat] || msg.all,
       newIds: g.newIdsSeat === seat ? g.newIds : [],
       result: g.phase === 'end' ? g.result : null,
+      lastTrick: lastTrickInfo(),
       can: g.decl !== null ? can(seat) : { knock: false, counter: false, kontra: false, re: false },
       ready: !!(g.ready && g.ready[seat]), preLeft: g.phase === 'pre' ? Math.max(0, g.preUntil - Date.now()) : 0,
       events: evs
@@ -125,18 +133,19 @@ function createGame(cfg) {
     var bd = g.bd;
     if (E.bidDone(bd)) return bidFinished();
     var w = E.bidWho(bd), seat = w.seat, h = g.hands[seat], m = E.maxCnt(h);
+    var limit = n === 3 ? 10 : 8;
     var aiFn = function () { doBid(E.aiBidAction(bd, g.hands)); };
     var generic = M.names[seat] + (w.role === 'sager' ? ' reizt …' : ' überlegt …');
     if (!M.human[seat]) { setMsg(generic); return ask(seat, null, null, aiFn); }
-    var info = 'Deine höchste mögliche Ansage: ' + m + (m >= 5 ? ' (' + bestSuits(h) + ')' : '') + '.';
+    var info = '';
     var prompt, text, opts = [];
     if (w.role === 'sager') {
-      for (var v = Math.max(5, bd.cur + 1); v <= m; v++) opts.push(v);
-      prompt = { type: 'bidSager', opts: opts, canClaimK: E.canClaimK(bd, g.hands), cur: bd.cur, max: m };
-      text = (bd.cur >= 5 ? M.names[bd.hearer] + ' geht bei ' + bd.cur + ' mit. ' : '') + 'Du bist mit Reizen dran. ' + info + (m < 5 ? ' Du hast nicht genug zum Reizen (ab 5).' : '');
+      for (var v = Math.max(5, bd.cur + 1); v <= limit; v++) opts.push(v);
+      prompt = { type: 'bidSager', opts: opts, canClaimK: E.canClaimK(bd, g.hands), cur: bd.cur, max: limit };
+      text = (bd.cur >= 5 ? M.names[bd.hearer] + ' geht bei ' + bd.cur + ' mit. ' : '') + 'Du bist mit Reizen dran.';
     } else {
-      prompt = { type: 'bidHearer', cur: bd.cur, max: m };
-      text = M.names[bd.ord[bd.k]] + ' sagt ' + bd.cur + '. Gehst du mit? ' + info;
+      prompt = { type: 'bidHearer', cur: bd.cur, max: limit };
+      text = M.names[bd.ord[bd.k]] + ' sagt ' + bd.cur + '. Gehst du mit?';
     }
     var per = {}; per[seat] = text; setMsg(generic, per);
     ask(seat, prompt, function (a) {
@@ -145,7 +154,7 @@ function createGame(cfg) {
         if (a.t === 'claimK' && prompt.canClaimK) { doBid(a); return true; }
         if (a.t === 'pass') { doBid(a); return true; }
       } else {
-        if (a.t === 'ja' && m >= bd.cur) { doBid(a); return true; }
+        if (a.t === 'ja' && limit >= bd.cur) { doBid(a); return true; }
         if (a.t === 'pass') { doBid(a); return true; }
       }
       return false;
@@ -190,8 +199,8 @@ function createGame(cfg) {
     };
     var generic = M.names[decl] + ' hat das Reizen gewonnen (' + val + ') und wählt den Trumpf …';
     if (!M.human[decl]) { setMsg(generic); return ask(decl, null, null, aiFn); }
-    var choices = E.trumpChoices(h, val, forcedK);
-    var per = {}; per[decl] = 'Du spielst mit Ansage ' + val + '. Welche Farbe ist Trumpf?' + (forcedK ? ' (Kreuz, wegen Vorrang)' : '');
+    var choices = forcedK ? ['K'] : E.SUITS.slice();
+        var per = {}; per[decl] = 'Du spielst mit Ansage ' + val + '. Welche Farbe ist Trumpf?' + (forcedK ? ' (Kreuz, wegen Vorrang)' : '');
     setMsg(generic, per);
     ask(decl, { type: 'trump', choices: choices.map(function (s) { return { s: s, c: E.cnt(h, s) }; }) }, function (a) {
       if (a.t === 'trump' && choices.indexOf(a.s) >= 0) { setTrump(a.s); return true; }
@@ -253,11 +262,15 @@ function createGame(cfg) {
         per[p] = M.names[s] + ' hat zu viele Trümpfe und gibt dir eine Karte. Gib verdeckt eine Nicht-Trumpf-Karte zurück.';
       }
       msg.per = per;
-      var aiFn = function () { finishReturn(s, p, E.aiSwapReturn(g.hands[p], g.trump, forced), forced); };
-      ask(p, { type: 'swapReturn', nonTrump: forced }, function (a) {
+      // Hätte der Partner danach nur Trümpfe, muss er einen Trumpf zurückgeben
+      var mustTrump = E.trumpCount(g.hands[p], g.trump) >= g.hands[p].length - 1;
+      if (mustTrump) per[p] += ' Du hättest sonst nur Trümpfe auf der Hand, gib deshalb einen Trumpf zurück.';
+      var aiFn = function () { finishReturn(s, p, mustTrump ? E.aiSwapGive(g.hands[p], g.trump) : E.aiSwapReturn(g.hands[p], g.trump, forced), forced); };
+      ask(p, { type: 'swapReturn', nonTrump: forced && !mustTrump, mustTrump: mustTrump }, function (a) {
         if (a.t !== 'swapReturn') return false;
         var c = g.hands[p].filter(function (x) { return x.id === a.id; })[0];
-        if (!c || c.id === card.id && false) return false;
+        if (!c) return false;
+        if (mustTrump && !E.isTrump(c, g.trump)) return 'Du darfst nicht alle Karten als Trumpf behalten: gib einen Trumpf zurück.';
         if (forced && E.isTrump(c, g.trump) && g.hands[p].some(function (x) { return !E.isTrump(x, g.trump); })) return 'Gib eine Karte zurück, die kein Trumpf ist.';
         finishReturn(s, p, c, forced); return true;
       }, aiFn);
@@ -276,7 +289,7 @@ function createGame(cfg) {
   }
   function afterSwap() {
     g.newIds = []; g.newIdsSeat = null; pending = null;
-    if (n === 3) skatPhase(); else prePhase();
+    if (n === 3) skatPhase(); else { g.haveCount = E.cnt(g.hands[g.decl], g.trump); g.bluffFail = g.haveCount < g.bid; prePhase(); }
   }
 
   // ---------- Skat ----------
@@ -285,6 +298,8 @@ function createGame(cfg) {
     var d = g.decl;
     g.hands[d] = g.hands[d].concat(g.skat);
     var hand12 = g.hands[d].slice();
+    g.haveCount = E.cnt(hand12, g.trump);
+    g.bluffFail = g.haveCount < g.bid;
     var doDiscard = function (cards) {
       g.discard = cards;
       g.hands[d] = g.hands[d].filter(function (c) { return cards.indexOf(c) < 0; });
@@ -292,11 +307,11 @@ function createGame(cfg) {
       prePhase();
     };
     var aiFn = function () { doDiscard(E.aiDiscard(g.hands[d], g.trump)); };
-    var generic = M.names[d] + ' nimmt den Skat auf und legt zwei Karten ab …';
+    var generic = M.names[d] + ' nimmt die Drückerkarten auf und legt zwei Karten ab …';
     if (!M.human[d]) { setMsg(generic); return ask(d, null, null, function () { later(aiFn, 700); }); }
     g.newIds = g.skat.map(function (c) { return c.id; }); g.newIdsSeat = d;
     var need = E.discardTrumpNeed(hand12, g.trump), per = {};
-    per[d] = 'Du hast den Skat aufgenommen. Wähle zwei Karten zum Ablegen. Nicht erlaubt: zwei Zehner, zwei Asse oder Zehner plus Ass.' +
+    per[d] = 'Du hast die Drückerkarten aufgenommen.' + (g.bluffFail ? ' Achtung: Du hast nur ' + g.haveCount + ' statt der angesagten ' + g.bid + '. Das Spiel ist damit verloren, du kannst es aber zu Ende spielen.' : '') + ' Wähle zwei Karten zum Ablegen. Nicht erlaubt: zwei Zehner, zwei Asse oder Zehner plus Ass.' +
       (need > 0 ? ' Du darfst nicht 10 Trümpfe behalten, lege mindestens ' + need + (need === 1 ? ' Trumpf' : ' Trümpfe') + ' ab.' : '');
     setMsg(generic, per);
     ask(d, { type: 'discard', needTrump: need }, function (a) {
@@ -380,7 +395,7 @@ function createGame(cfg) {
       var card = g.hands[seat].filter(function (c) { return c.id === a.id; })[0];
       if (!card) return false;
       var legal = E.legalCards(g.hands[seat], g.trick, g.trump);
-      if (!legal.some(function (c) { return c.id === card.id; })) return E.illegalReason(g.hands[seat], card, g.trick, g.trump);
+      if (!legal.some(function (c) { return c.id === card.id; })) return 'Diese Karte darfst du jetzt nicht spielen.';
       playCard(seat, card); return true;
     }, function () { playCard(seat, E.aiPlay(seat, g.hands[seat], g.trick, ctx())); });
   }
@@ -393,10 +408,11 @@ function createGame(cfg) {
   function resolveTrick() {
     var w = E.trickWinner(g.trick, g.trump);
     g.winSeat = w; g.tricks.push({ winner: w, cards: g.trick.slice() });
-    setMsg(M.names[w] + ' macht den Stich.'); broadcast();
+    var knockBroken = g.knock && !isDeclSide(w);
+    setMsg(M.names[w] + ' macht den Stich.' + (knockBroken ? ' Das Klopfspiel ist verloren.' : '')); broadcast();
     later(function () {
       g.trick = []; g.winSeat = null; g.turn = w;
-      if (g.hands.every(function (h) { return h.length === 0; })) endGame(); else playLoop();
+      if (knockBroken || g.hands.every(function (h) { return h.length === 0; })) endGame(); else playLoop();
     }, 1300);
   }
 
@@ -405,12 +421,14 @@ function createGame(cfg) {
   function vb(name, one, team) { return isTeam(name) ? team : one; }
   function endGame() {
     g.phase = 'end'; pending = null;
-    var ds = declSeats(), declPts = 0, declTricks = 0, handSize = g.tricks.length;
+    var ds = declSeats(), declPts = 0, declTricks = 0, handSize = n === 3 ? 10 : 8;
     g.discard.forEach(function (c) { declPts += E.cardPts(c); });
     g.tricks.forEach(function (t) { if (ds.indexOf(t.winner) >= 0) { declTricks++; declPts += E.trickPts(t.cards); } });
-    var res = E.gameResult({ trump: g.trump, declPts: declPts, kontra: g.kontra, re: g.re, bock: g.bockGame, knock: g.knock, counter: g.counter, declTricks: declTricks, handSize: handSize });
+    var bf = !!g.bluffFail;
+    var res = E.gameResult({ trump: g.trump, declPts: bf ? Math.min(declPts, 60) : declPts, kontra: g.kontra, re: g.re, bock: g.bockGame, knock: g.knock, counter: g.counter, declTricks: bf ? 0 : declTricks, handSize: handSize });
     var dEnt = entOf(g.decl), dName = entName(dEnt), lines = [], title, opp = oppEnts();
     var oppNames = opp.map(entName).join(' und ');
+    if (bf) lines.push('Angesagt waren ' + g.bid + ', vorhanden waren nur ' + g.haveCount + ' Trümpfe. Das Spiel gilt als verloren.');
     if (res.type === 'knock') {
       if (res.ok) {
         opp.forEach(function (e) { M.koepfe[e] += res.koepfe; });
@@ -421,7 +439,7 @@ function createGame(cfg) {
         title = dName + ' ' + vb(dName, 'verliert', 'verlieren') + ' das Klopfspiel';
         lines.push(dName + ' ' + vb(dName, 'bekommt', 'bekommen') + ' ' + res.koepfe + ' Köpfe.');
       }
-      lines.push('Stiche des Ansagers: ' + declTricks + ' von ' + handSize + '. Es zählen nur Köpfe, keine Punkte.');
+      lines.push(res.ok ? 'Alle ' + handSize + ' Stiche gemacht. Es zählen nur Köpfe, keine Punkte.' : (bf ? 'Die Ansage wurde nicht erfüllt. Es zählen nur Köpfe, keine Punkte.' : 'Ein Gegner hat einen Stich gemacht, das Spiel war sofort zu Ende. Es zählen nur Köpfe, keine Punkte.'));
       if (res.mult > 1) lines.push('Verdoppelt durch ' + [g.counter ? 'Gegenklopfen' : '', g.bockGame ? 'Bock' : ''].filter(Boolean).join(' und ') + '.');
     } else {
       title = dName + ' ' + (res.win ? vb(dName, 'gewinnt', 'gewinnen') : vb(dName, 'verliert', 'verlieren')) + ' mit ' + SYM[g.trump];

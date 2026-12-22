@@ -171,7 +171,7 @@ function discardOk(a, b) {
   return !(full(a) && full(b));
 }
 // Trumpfgrenze: Wer allein spielt, darf nach dem Ablegen nicht 10 Trümpfe behalten (nur 9),
-// außer er hat inklusive Skat 12 Trümpfe, dann muss er mit 10 spielen.
+// außer er hat inklusive Drückerkarten 12 Trümpfe, dann muss er mit 10 spielen.
 function trumpCount(h, T) { return h.filter(function (c) { return isTrump(c, T); }).length; }
 function discardTrumpNeed(hand12, T) {
   var t = trumpCount(hand12, T);

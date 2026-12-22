@@ -1,6 +1,8 @@
 # Melde
 
-Melde ist ein Kartenspiel mit Skatkarten für 3 oder 4 Spieler. Du spielst im Browser (auch am Handy) allein gegen den Computer oder online mit Freunden. Es braucht keinen eigenen Server und kein Konto.
+![Melde](titelbild.png)
+
+Melde ist ein Kartenspiel mit Spielkarten für 3 oder 4 Spieler. Du spielst im Browser (auch am Handy) allein gegen den Computer oder online mit Freunden. Es braucht keinen eigenen Server und kein Konto.
 
 ## Mehrspieler
 
@@ -18,9 +20,9 @@ Melde ist ein Kartenspiel mit Skatkarten für 3 oder 4 Spieler. Du spielst im Br
 
 **Karten**
 
-- 32 Skatkarten
-- 3 Spieler: je 10 Karten (3-3-4), 2 im Skat. Der Ansager spielt allein, die anderen zwei sind ein Team.
-- 4 Spieler: je 8 Karten (3-3-2), kein Skat, zwei feste Teams. Die Partner sitzen sich gegenüber.
+- 32 Spielkarten
+- 3 Spieler: je 10 Karten (3-3-4), 2 Drückerkarten. Der Ansager spielt allein, die anderen zwei sind ein Team.
+- 4 Spieler: je 8 Karten (3-3-2), keine Drückerkarten, zwei feste Teams. Die Partner sitzen sich gegenüber.
 
 **Trumpf** (von hoch nach niedrig)
 
@@ -37,17 +39,18 @@ Die übrigen Farben gehen Ass, 10, König, 9, 8, 7.
 **Reizen**
 
 - Angesagt wird die Zahl der Trümpfe: die meisten Karten einer Farbe (mit der 7, ohne Damen und Buben) plus alle Damen und Buben.
-- Die niedrigste Ansage ist 5. Man geht immer höher, sagt aber nie mehr an, als man hat.
-- Der Ablauf ist wie beim Skat. Bei Gleichstand hat Kreuz Vorrang, sonst der Vorhand.
-- Der Gewinner sagt die Trumpffarbe an, bevor er den Skat aufnimmt.
+- Die niedrigste Ansage ist 5. Man geht immer höher.
+- Man darf bis zur Kartenzahl reizen (3 Spieler: bis 10, 4 Spieler: bis 8), auch mit weniger Trümpfen, das ist das eigene Risiko. Hat man am Ende (bei 3 Spielern nach dem Aufnehmen der Drückerkarten) weniger Trümpfe als angesagt, ist das Spiel verloren.
+- Es wird reihum gereizt: Wer eine Zahl sagt, wird vom anderen mit „Ja“ gehalten oder ist weg. Bei Gleichstand hat Kreuz Vorrang, sonst der Vorhand.
+- Der Gewinner sagt die Trumpffarbe an, bevor er die Drückerkarten aufnimmt.
 - Haben alle gepasst, wird eingepasst und neu gegeben.
 
-**Skat (3 Spieler):** Der Ansager nimmt die 2 Karten auf und legt 2 ab. Nicht erlaubt sind zwei 10er, zwei Asse oder 10 plus Ass.
+**Drückerkarten (3 Spieler):** Der Ansager nimmt die 2 Karten auf und legt 2 ab. Nicht erlaubt sind zwei 10er, zwei Asse oder 10 plus Ass.
 
 **Zu viele Trümpfe**
 
 - Man darf nicht alle Karten als Trumpf haben (10 bei 3 Spielern, 8 bei 4 Spielern). Wer mit Partner spielt, gibt dann einen Trumpf an ihn ab und bekommt verdeckt eine Karte zurück (kein Trumpf).
-- Wer allein spielt, muss nach dem Skat so ablegen, dass höchstens 9 Trümpfe bleiben. Hat er inklusive Skat 12 Trümpfe, spielt er mit 10.
+- Wer allein spielt, muss nach dem Aufnehmen der Drückerkarten so ablegen, dass höchstens 9 Trümpfe bleiben. Hat er inklusive Drückerkarten 12 Trümpfe, spielt er mit 10.
 - Wer mit Partner spielt und nur einen Trumpf hat, darf ihn dem Partner geben. Der Trumpf wird den Gegnern gezeigt, der Partner gibt verdeckt eine Karte zurück.
 - Das wird nach dem Reizen und der Trumpfansage geprüft.
 
@@ -63,7 +66,7 @@ Die übrigen Farben gehen Ass, 10, König, 9, 8, 7.
 **Kontra, Re, Klopfen, Bock**
 
 - Kontra (nur die Gegner) verdoppelt, Re (nur der Ansager) verdoppelt noch einmal. Klopfen, Kontra, Re und Gegenklopfen sind Knöpfe oben links am Tisch und gelten bis zur ersten ausgespielten Karte.
-- Klopfen: Der Ansager muss alle Stiche machen. Gelingt das, bekommen die Gegner 4 Köpfe, sonst er 8. Gegenklopfen verdoppelt die Köpfe. Es zählen nur Köpfe.
+- Klopfen: Der Ansager muss alle Stiche machen. Gelingt das, bekommen die Gegner 4 Köpfe, sonst er 8. Sobald ein Gegner einen Stich macht, ist das Spiel sofort zu Ende und der Klopfer hat verloren. Gegenklopfen verdoppelt die Köpfe. Es zählen nur Köpfe.
 - Nach Kontra und Re folgen 3 (bei 3 Spielern) oder 4 (bei 4 Spielern) Bockspiele, in denen alles doppelt zählt.
 
 ## Entwicklung

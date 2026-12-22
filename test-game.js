@@ -17,7 +17,7 @@ function runOne(n, humanFlags, wantGames) {
       const send = a => setImmediate(() => game.act(seat, a));
       const h = v.hand;
       switch (p.type) {
-        case 'bidSager': return send(p.opts.length ? { t: 'bid', v: p.opts[0] } : (p.canClaimK ? { t: 'claimK' } : { t: 'pass' }));
+        case 'bidSager': return send(p.opts.length ? { t: 'bid', v: Math.random() < 0.5 ? p.opts[0] : p.opts[p.opts.length - 1] } : (p.canClaimK ? { t: 'claimK' } : { t: 'pass' }));
         case 'bidHearer': return send(p.max >= p.cur ? { t: 'ja' } : { t: 'pass' });
         case 'vhPlay': return send({ t: 'play5' });
         case 'trump': return send({ t: 'trump', s: p.choices[0].s });
@@ -33,6 +33,7 @@ function runOne(n, humanFlags, wantGames) {
           return send({ t: 'swapGive', id: p.ids[0] });
         }
         case 'swapReturn': {
+          if (p.mustTrump) { stats.must = (stats.must || 0) + 1; return send({ t: 'swapReturn', id: h.find(c => E.isTrump(c, v.trump)).id }); }
           if (p.nonTrump) {
             const tr = h.filter(c => E.isTrump(c, v.trump));
             if (tr.length && !v._tryTr) { v._tryTr = true; game.act(seat, { t: 'swapReturn', id: tr[0].id }); }
@@ -60,6 +61,8 @@ function runOne(n, humanFlags, wantGames) {
         // Sicht darf fremde Haende nicht enthalten
         ok(!('hands' in v), 'keine Fremdhaende');
         if (v.phase === 'end' && v.result && last[seat] !== v.gameNo) {
+          if (/sofort zu Ende/.test(v.result.lines.join(' '))) stats.frueh = (stats.frueh || 0) + 1;
+          if (/vorhanden waren nur/.test(v.result.lines.join(' '))) { stats.bluff = (stats.bluff || 0) + 1; ok(/verlier/.test(v.result.title), 'Nicht erfüllte Ansage = verloren: ' + v.result.title); }
           last[seat] = v.gameNo;
           if (seat === Math.min(...humanFlags.map((f, i) => f ? i : 9))) {
             done++;
@@ -101,6 +104,7 @@ function runOne(n, humanFlags, wantGames) {
     const r = await runOne(n, h, 60);
     console.log(n + ' Spieler, Menschen ' + h.map(x => x ? 'M' : 'C').join('') + ': 40 Spiele ok, abgelehnte Zuege ' + r.toasts);
   }
+  console.log('Klopfspiele früh beendet:', stats.frueh || 0, ' Trumpf-Rückgabe erzwungen:', stats.must || 0, ' nicht erfüllte Ansagen:', stats.bluff || 0);
   console.log('Pre-Phasen:', stats.pre, ' geprüfte Spielstarts:', stats.checked);
   // gezielte Regeltests
   const T = 'H', mk = id => ({ s: id[0], r: id.slice(1), id });

@@ -12,8 +12,11 @@ const body = template.slice(split);
 const page = '<!doctype html>\n<html lang="de">\n<head>\n<meta charset="utf-8">\n' +
   '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n' +
   '<style>body{margin:0}:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>\n' +
+  '<link rel="manifest" href="manifest.json">\n<meta name="theme-color" content="#3d2514">\n<meta property="og:title" content="Melde">\n<meta property="og:image" content="https://marwin1189.github.io/Melde/titelbild.png">\n<meta name="twitter:card" content="summary_large_image">\n<link rel="icon" type="image/png" href="icons/icon-192.png">\n<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="Melde">\n' +
   '<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>\n' +
-  head + '</head>\n<body>\n' + body + '</body>\n</html>\n';
+  head + '</head>\n<body>\n' + body +
+  '<script>if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) { window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); }); }</script>\n' +
+  '</body>\n</html>\n';
 
 const out = page
   .replace('/*ENGINE*/', () => read('engine.js'))
