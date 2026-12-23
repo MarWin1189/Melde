@@ -59,9 +59,9 @@ Die übrigen Farben gehen Ass, 10, König, 9, 8, 7.
 **Punkte**
 
 - Karo, Herz, Pik: 2 Punkte, Kreuz: 4 Punkte.
-- Über 90 Augen: +2 Punkte. Alle 120 Augen: +4 Punkte.
+- Über 90 Augen: +2 Punkte. Alle Stiche gemacht: 6 Punkte (statt Grundwert). Mit Kreuz gibt es dafür keine Punkte, stattdessen bekommt jeder Gegner einen Kopf.
 - Verloren: Die Gegner bekommen das Doppelte, bei unter 30 Augen noch einmal das Doppelte.
-- Wer 12 Punkte erreicht, gewinnt die Partie. Die anderen bekommen einen Kopf, dann beginnt alles bei 0.
+- Wer 12 Punkte erreicht, gewinnt die Partie. Der Verlierer bekommt Köpfe: 4 bei 0 Punkten, 2 bei 1 bis 6, 1 bei 7 oder mehr. Erreichen zwei Spieler gleichzeitig 12, bekommt der Verlierer die Köpfe von beiden (doppelt). Danach beginnt alles bei 0.
 
 **Kontra, Re, Klopfen, Bock**
 

@@ -384,7 +384,10 @@ function createGame(cfg) {
   function startPlay() {
     g.phase = 'play'; g.turn = g.vh; g.trick = []; pending = null; playLoop();
   }
-  function ctx() { return { T: g.trump, n: n, side: sideFn(), handSize: 0 }; }
+  function ctx() {
+    var seen = []; g.tricks.forEach(function (t) { t.cards.forEach(function (x) { seen.push(x.card); }); });
+    return { T: g.trump, n: n, side: sideFn(), handSize: 0, seen: seen, knock: !!g.knock };
+  }
   function playLoop() {
     if (g.trick.length === n) return resolveTrick();
     var seat = g.turn, per = {};
@@ -447,7 +450,9 @@ function createGame(cfg) {
       var how = res.win ? 'Grundwert ' + res.base : 'Verlust zählt doppelt' + (declPts < 30 ? ', unter 30 Augen nochmal doppelt' : '') + ': ' + res.base;
       var ml = [g.kontra ? 'Kontra' : '', g.re ? 'Re' : '', g.bockGame ? 'Bock' : ''].filter(Boolean).join(', ');
       lines.push(how + (res.mult > 1 ? ', ×' + res.mult + ' (' + ml + ')' : '') + '.');
-      if (res.win) { M.scores[dEnt] += res.total; lines.push(dName + ' ' + vb(dName, 'bekommt', 'bekommen') + ' ' + res.total + ' Punkte.'); }
+      if (res.allK) { opp.forEach(function (e) { M.koepfe[e] += res.oppKoepfe; }); lines.push('Alle Stiche mit Kreuz: Keine Punkte. ' + oppNames + ' ' + (opp.length > 1 || isTeam(oppNames) ? 'bekommen' : 'bekommt') + ' je ' + res.oppKoepfe + (res.oppKoepfe === 1 ? ' Kopf.' : ' Köpfe.')); }
+      else if (res.all) { M.scores[dEnt] += res.total; lines.push('Alle Stiche gemacht: ' + res.total + ' Punkte' + (res.mult > 1 ? ' (6 × ' + res.mult + ')' : '') + ' für ' + dName + '.'); }
+      else if (res.win) { M.scores[dEnt] += res.total; lines.push(dName + ' ' + vb(dName, 'bekommt', 'bekommen') + ' ' + res.total + ' Punkte.'); }
       else { opp.forEach(function (e) { M.scores[e] += res.total; }); lines.push(oppNames + ' ' + (opp.length > 1 ? 'bekommen je ' : (isTeam(oppNames) ? 'bekommen ' : 'bekommt ')) + res.total + ' Punkte.'); }
     }
     if (g.bockGame) M.bock--;
@@ -455,10 +460,15 @@ function createGame(cfg) {
     var winners = [], partie = [];
     for (var e = 0; e < ec; e++) if (M.scores[e] >= 12) winners.push(e);
     if (winners.length) {
-      var losers = [];
-      for (var e2 = 0; e2 < ec; e2++) if (winners.indexOf(e2) < 0) { M.koepfe[e2] += 1; losers.push(entName(e2)); }
+      var losers = [], mult = winners.length;
+      for (var e2 = 0; e2 < ec; e2++) if (winners.indexOf(e2) < 0) {
+        var sc = M.scores[e2], kp = (sc === 0 ? 4 : sc < 7 ? 2 : 1) * mult;
+        M.koepfe[e2] += kp;
+        var ln = entName(e2);
+        losers.push(ln + ' ' + (isTeam(ln) ? 'bekommen ' : 'bekommt ') + kp + (kp === 1 ? ' Kopf' : ' Köpfe') + ' (' + sc + (sc === 1 ? ' Punkt' : ' Punkte') + (mult > 1 ? ', ' + mult + ' Gewinner' : '') + ')');
+      }
       partie.push('Partie gewonnen: ' + winners.map(entName).join(' und '));
-      if (losers.length) partie.push(losers.join(' und ') + ' ' + (losers.length > 1 || isTeam(losers[0]) ? 'bekommen' : 'bekommt') + ' einen Kopf.');
+      losers.forEach(function (l) { partie.push(l + '.'); });
       partie.push('Alle fangen wieder bei 0 an.');
       for (var e3 = 0; e3 < ec; e3++) M.scores[e3] = 0;
     }

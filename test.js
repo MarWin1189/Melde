@@ -24,7 +24,8 @@ ok(gr({ trump: 'P', declPts: 40, handSize: 10 }).total === 4, 'Pik verloren');
 ok(gr({ trump: 'P', declPts: 20, handSize: 10 }).total === 8, 'Pik unter 30');
 ok(gr({ trump: 'K', declPts: 80, bock: true, handSize: 10 }).total === 8, 'Bock Kreuz 80');
 ok(gr({ trump: 'P', declPts: 95, kontra: true, re: true, handSize: 10 }).total === (2 + 2) * 4, 'Kontra Re');
-ok(gr({ trump: 'P', declPts: 120, handSize: 10 }).total === 8, '120');
+ok(gr({ trump: 'P', declPts: 120, declTricks: 10, handSize: 10 }).total === 6, 'Alle Stiche Pik 6');
+ok(gr({ trump: 'K', declPts: 120, declTricks: 10, handSize: 10 }).allK === true && gr({ trump: 'K', declPts: 120, declTricks: 10, handSize: 10 }).total === 0, 'Alle Stiche Kreuz: Köpfe');
 ok(gr({ trump: 'P', knock: true, declTricks: 10, handSize: 10, counter: true, bock: true }).koepfe === 16, 'Klopfen Bock Gegen');
 ok(gr({ trump: 'P', knock: true, declTricks: 9, handSize: 10 }).koepfe === 8, 'Klopfen verloren');
 

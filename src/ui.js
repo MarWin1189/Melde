@@ -58,9 +58,24 @@ function slap() {
   } catch (e) {}
   slapAudioTag();
 }
-// Bei jeder Berührung wieder freischalten, damit der Ton nicht irgendwann verstummt
-['pointerdown', 'touchend', 'keydown', 'click'].forEach(function (ev) { document.addEventListener(ev, function () { if (S.sound) audio(); }, true); });
-document.addEventListener('visibilitychange', function () { if (!document.hidden && S.sound) audio(); });
+// Bei jeder Berührung wieder freischalten (Web Audio mit stillem Puffer, Audio-Tags einmalig), damit der Ton nicht verstummt
+var tagsUnlocked = false;
+function unlockSound() {
+  if (!S.sound) return;
+  var ac = audio();
+  try {
+    if (ac) { var b = ac.createBuffer(1, 1, 22050), s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(0); }
+  } catch (e) {}
+  if (!tagsUnlocked) {
+    tagsUnlocked = true;
+    try {
+      if (!wavUrl) { wavUrl = makeWav(); for (var i = 0; i < 4; i++) pool.push(new Audio(wavUrl)); }
+      pool.forEach(function (a) { a.volume = 0; var p = a.play(); if (p && p.then) p.then(function () { a.pause(); a.currentTime = 0; a.volume = 1; }, function () { a.volume = 1; tagsUnlocked = false; }); });
+    } catch (e) {}
+  }
+}
+['pointerdown', 'touchstart', 'touchend', 'keydown', 'click'].forEach(function (ev) { document.addEventListener(ev, unlockSound, true); });
+document.addEventListener('visibilitychange', function () { if (!document.hidden && S.sound) { audio(); tagsUnlocked = false; } });
 
 // ---------- Hilfen ----------
 var toastT = null;
@@ -246,7 +261,7 @@ function onState(v) {
   var pk = (v.prompt ? v.prompt.type : '') + v.gameNo;
   if (pk !== S.pk) { S.sel = []; S.pk = pk; }
   S.sel = S.sel.filter(function (id) { return v.hand.some(function (c) { return c.id === id; }); });
-  if (v.trick.length > (gameChanged ? 0 : prev.trick.length) && v.trick.length > 0) slap();
+  if (v.trick.length > (gameChanged ? 0 : prev.trick.length) && v.trick.length > 0 && !(S.slapAt && Date.now() - S.slapAt < 700)) slap();
   if (v.preLeft) S.preEnd = Date.now() + v.preLeft;
   closeModalIfGame(v);
   renderAll();
@@ -303,7 +318,7 @@ function onCardTap(id) {
     if (S.sent) return;
     var legal = E.legalCards(v.hand, v.trick, v.trump);
     if (!legal.some(function (c) { return c.id === id; })) { toast('Diese Karte darfst du jetzt nicht spielen.'); return; }
-    S.sent = true; send({ t: 'play', id: id }); return;
+    S.sent = true; S.slapAt = Date.now(); slap(); send({ t: 'play', id: id }); return;
   }
   if (p.type === 'discard') {
     var k = S.sel.indexOf(id);
@@ -433,6 +448,23 @@ function lobbyScreen() {
   }
   $('mCancel').addEventListener('click', function () { teardown(); startScreen(); });
 }
+function guide() {
+  showModal('<h2>Kurzanleitung</h2>' +
+    '<h3>Worum geht es?</h3><p>Du reizt mit der Zahl deiner Trümpfe, spielst Stiche und sammelst Punkte. Wer 12 Punkte hat, gewinnt die Partie, der Verlierer bekommt Köpfe.</p>' +
+    '<h3>Die Trümpfe</h3><ul><li>Alle Damen und Buben sind immer Trumpf, dazu die Karten der Trumpffarbe.</li>' +
+    '<li>Die Kreuz-Dame schlägt alles. Danach kommt die 7 der Trumpffarbe, die Spitze.</li></ul>' +
+    '<h3>Ablauf in 5 Schritten</h3><ol>' +
+    '<li><b>Zählen:</b> Deine Trümpfe sind die meisten Karten einer Farbe plus alle Damen und Buben.</li>' +
+    '<li><b>Reizen:</b> Sag ab 5 die Zahl deiner Trümpfe an. Wer höher geht, spielt. Du darfst auch mehr ansagen, als du hast, das ist dein Risiko.</li>' +
+    '<li><b>Trumpf wählen:</b> Der Gewinner sagt die Trumpffarbe an. Bei 3 Spielern nimmt er die zwei Drückerkarten und legt zwei Karten ab.</li>' +
+    '<li><b>Stiche spielen:</b> Farbe bedienen. Wer nicht bedienen kann, muss stechen. Wer auch keinen Trumpf hat, wirft ab.</li>' +
+    '<li><b>Zählen:</b> Der Ansager braucht 61 von 120 Augen.</li></ol>' +
+    '<h3>Beispiel</h3><p>Du hast Kreuz-Dame, Herz-Dame, Pik-Bube, Karo-Bube sowie Herz-Ass, Herz-10 und Herz-7. Das sind 7 Trümpfe. Du sagst 7. Mia passt, du gewinnst und sagst Herz an. Du nimmst die Drückerkarten, legst zwei schwache Karten ab und spielst aus. Am Ende hast du 71 Augen. Du gewinnst mit Herz und bekommst 2 Punkte.</p>' +
+    '<h3>Wertung kurz</h3><ul><li>Karo, Herz, Pik zählen 2 Punkte, Kreuz zählt 4. Über 90 Augen gibt es 2 extra. Verlieren kostet doppelt.</li>' +
+    '<li>Kontra, Re, Klopfen und Bockspiele sind Extras für später. Du findest sie unter „Regeln“.</li></ul>' +
+    '<div class="row"><button class="btn" id="mClose">Verstanden</button></div>');
+  $('mClose').addEventListener('click', closeModal);
+}
 function rules(fromStart) {
   showModal('<h2>Regeln</h2>' +
     '<h3>Karten</h3><ul><li>32 Spielkarten. 3 Spieler: je 10 Karten und 2 Drückerkarten. 4 Spieler: je 8 Karten, zwei feste Teams (Partner sitzen gegenüber).</li>' +
@@ -447,9 +479,9 @@ function rules(fromStart) {
     '<li>Wer mit Partner spielt und nur einen Trumpf hat, darf ihn dem Partner geben. Der Trumpf wird den Gegnern gezeigt, der Partner gibt verdeckt eine Karte zurück.</li></ul>' +
     '<h3>Drückerkarten und Spiel</h3><ul><li>3 Spieler: Der Ansager nimmt die 2 Karten auf und legt 2 ab. Nicht erlaubt: zwei 10er, zwei Asse oder 10 plus Ass.</li>' +
     '<li>Die Vorhand spielt aus. Bedienen ist Pflicht, sonst mit Trumpf stechen, sonst frei abwerfen. Tippe eine Karte einmal an, um sie auszuspielen.</li></ul>' +
-    '<h3>Punkte</h3><ul><li>Karo, Herz, Pik: 2 Punkte, Kreuz: 4. Über 90 Augen +2, alle 120 +4.</li>' +
+    '<h3>Punkte</h3><ul><li>Karo, Herz, Pik: 2 Punkte, Kreuz: 4. Über 90 Augen +2. Alle Stiche gemacht: 6 Punkte. Mit Kreuz gibt es dafür keine Punkte, stattdessen bekommt jeder Gegner einen Kopf.</li>' +
     '<li>Verloren: Gegner bekommen das Doppelte, unter 30 Augen nochmal das Doppelte.</li>' +
-    '<li>Wer 12 Punkte hat, gewinnt die Partie. Die anderen bekommen einen Kopf, dann geht es bei 0 weiter.</li></ul>' +
+    '<li>Wer 12 Punkte hat, gewinnt die Partie. Der Verlierer bekommt Köpfe: 4 bei 0 Punkten, 2 bei 1 bis 6 Punkten, 1 bei 7 oder mehr. Erreichen zwei Spieler gleichzeitig 12, bekommt der Verlierer die Köpfe von beiden (doppelt). Danach geht es bei 0 weiter.</li></ul>' +
     '<h3>Kontra, Re, Klopfen, Bock</h3><ul><li>Die Knöpfe oben links am Tisch gelten bis zur ersten ausgespielten Karte. Kontra (nur Gegner) ×2, Re (nur Ansager) ×4.</li>' +
     '<li>Klopfen: Der Ansager muss alle Stiche machen. Gelingt es, bekommen die Gegner 4 Köpfe, sonst er 8. Gegenklopfen verdoppelt. Es zählen nur Köpfe.</li>' +
     '<li>Nach Kontra und Re folgen 3 (bei 3 Spielern) oder 4 (bei 4 Spielern) Bockspiele, in denen alles doppelt zählt.</li></ul>' +
@@ -493,6 +525,7 @@ function snd() { $('bSound').textContent = S.sound ? 'Ton an' : 'Ton aus'; }
 S.sound = store('melde-sound') !== 'off'; snd();
 $('bSound').addEventListener('click', function () { S.sound = !S.sound; store('melde-sound', S.sound ? 'on' : 'off'); snd(); if (S.sound) { audio(); slap(); } });
 $('bRules').addEventListener('click', function () { rules(false); });
+$('bGuide').addEventListener('click', guide);
 $('bNew').addEventListener('click', function () {
   showModal('<h2>Neu starten?</h2><p>Das Spiel wird beendet' + (S.multi ? ' und du verlässt den Raum' : '') + '. Punkte und Köpfe gehen verloren.</p><div class="row"><button class="btn" id="mY">Neu starten</button><button class="btn alt" id="mN">Weiterspielen</button></div>');
   $('mY').addEventListener('click', function () { teardown(); startScreen(); });

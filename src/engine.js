@@ -135,13 +135,22 @@ function bidResult(bd) {
 }
 function aiBidAction(bd, hands) {
   var w = bidWho(bd); var m = maxCnt(hands[w.seat]);
+  var q = bidQuality(hands[w.seat]);
   if (w.role === 'sager') {
     var next = Math.max(5, bd.cur + 1);
-    if (m >= next) return { t: 'bid', v: next };
+    if (m >= next && (m >= 6 || q >= 1)) return { t: 'bid', v: next };
     if (canClaimK(bd, hands)) return { t: 'claimK' };
     return { t: 'pass' };
   }
-  return m >= bd.cur ? { t: 'ja' } : { t: 'pass' };
+  return (m >= bd.cur && (m >= 6 || q >= 1)) ? { t: 'ja' } : { t: 'pass' };
+}
+// Stärke der Spitzenkarten (Kreuz-Dame, Damen, Spitze, Ass) für vorsichtigeres Reizen
+function bidQuality(h) {
+  var q = 0;
+  h.forEach(function (c) {
+    if (c.id === 'KD') q += 1; else if (c.r === 'D') q += .5; else if (c.id === 'KB') q += .4; else if (c.r === 'A') q += .3;
+  });
+  return q;
 }
 
 function aiChooseTrump(hand, val, forcedK) {
@@ -260,43 +269,98 @@ function aiPlay(seat, hand, trick, ctx) {
   if (legal.length === 1) return legal[0];
   var mySide = ctx.side(seat);
   var byCost = function (a, b) { return cardCost(a, T) - cardCost(b, T); };
-  if (!trick.length) {
-    var trumps = hand.filter(function (c) { return isTrump(c, T); });
-    if (mySide === 1) {
-      if (trumps.length >= Math.ceil(hand.length / 2)) {
-        return trumps.sort(function (a, b) { return trumpPower(b, T) - trumpPower(a, T); })[0];
-      }
-      var aces = hand.filter(function (c) { return !isTrump(c, T) && c.r === 'A'; });
-      if (aces.length) return aces[0];
-      var nt = hand.filter(function (c) { return !isTrump(c, T); }).sort(byCost);
-      return nt.length ? nt[0] : legal.sort(byCost)[0];
-    }
-    var nt2 = hand.filter(function (c) { return !isTrump(c, T); });
-    var aces2 = nt2.filter(function (c) { return c.r === 'A'; });
-    if (aces2.length) return aces2[0];
-    if (nt2.length) return nt2.sort(function (a, b) { return PTS[a.r] - PTS[b.r] || byCost(a, b); })[0];
-    return legal.sort(byCost)[0];
+  var lowPts = function (a, b) { return PTS[a.r] - PTS[b.r] || byCost(a, b); };
+  // Kartenzählen: Was ist noch nicht gefallen und nicht auf meiner Hand?
+  var gone = {};
+  (ctx.seen || []).forEach(function (c) { gone[c.id] = 1; });
+  trick.forEach(function (t) { gone[t.card.id] = 1; });
+  hand.forEach(function (c) { gone[c.id] = 1; });
+  var unseen = mkDeck().filter(function (c) { return !gone[c.id]; });
+  var unseenTr = unseen.filter(function (c) { return isTrump(c, T); });
+  var restAfterMe = ctx.n - trick.length - 1;
+  // Sticht eine unbekannte Karte u die Karte c (c wurde zuerst bzw. liegt vorne)?
+  function threatened(c, base) {
+    if (restAfterMe <= 0 && base) return false;
+    var ref = base ? trick.concat([{ seat: seat, card: c }]) : [{ seat: seat, card: c }];
+    return unseen.some(function (u) { return trickWinner(ref.concat([{ seat: 99, card: u }]), T) === 99; });
   }
+  var suitCount = function (s) { return hand.filter(function (c) { return !isTrump(c, T) && c.s === s; }).length; };
+  var nonTr = hand.filter(function (c) { return !isTrump(c, T); });
+  var trumps = hand.filter(function (c) { return isTrump(c, T); });
+  var topFirst = function (a, b) { return trumpPower(b, T) - trumpPower(a, T); };
+
+  if (!trick.length) {
+    if (ctx.knock && mySide === 1) {
+      return legal.slice().sort(function (a, b) { return cardCost(b, T) - cardCost(a, T); })[0];
+    }
+    var bossNT = nonTr.filter(function (c) { return !threatened(c, false); }).sort(function (a, b) { return PTS[b.r] - PTS[a.r]; });
+    if (mySide === 1) {
+      // Ansager(-Seite): erst Trümpfe ziehen, solange Gegner noch welche haben
+      if (trumps.length && unseenTr.length) {
+        var sorted = trumps.slice().sort(topFirst);
+        if (!threatened(sorted[0], false) || trumps.length >= unseenTr.length) return sorted[0];
+      }
+      if (bossNT.length) return bossNT[0];
+      if (trumps.length && !nonTr.length) return trumps.sort(topFirst)[0];
+      if (nonTr.length) {
+        // kurze Farbe zuerst anspielen (um frei zu werden), möglichst ohne Augen
+        return nonTr.slice().sort(function (a, b) { return suitCount(a.s) - suitCount(b.s) || PTS[a.r] - PTS[b.r]; })[0];
+      }
+      return legal.slice().sort(byCost)[0];
+    }
+    // Gegenspieler
+    if (bossNT.length) return bossNT[0];
+    var zero = nonTr.filter(function (c) { return PTS[c.r] === 0; });
+    if (zero.length) return zero.sort(function (a, b) { return suitCount(b.s) - suitCount(a.s) || byCost(a, b); })[0];
+    if (nonTr.length) return nonTr.slice().sort(lowPts)[0];
+    return legal.slice().sort(byCost)[0];
+  }
+
   var curWin = trickWinner(trick, T);
   var partnerWin = ctx.side(curWin) === mySide && curWin !== seat;
-  var last = trick.length === ctx.n - 1;
+  var last = restAfterMe === 0;
   var win = legal.filter(function (c) {
     return trickWinner(trick.concat([{ seat: seat, card: c }]), T) === seat;
   });
+  var tp = trickPts(trick);
+  var curCard = trick.filter(function (t) { return t.seat === curWin; })[0].card;
+
+  if (ctx.knock && mySide === 1 && win.length) return win.slice().sort(function (a, b) { return cardCost(b, T) - cardCost(a, T); })[0];
+
   if (partnerWin) {
-    if (last) {
-      return legal.slice().sort(function (a, b) { return PTS[b.r] - PTS[a.r] || byCost(a, b); })[0];
+    var safe = last || !threatened(curCard, true);
+    if (safe) {
+      // schmieren: möglichst viele Augen, aber lieber keine Trümpfe verschenken
+      var smear = legal.slice().sort(function (a, b) {
+        var ta = isTrump(a, T) ? 1 : 0, tb = isTrump(b, T) ? 1 : 0;
+        return (PTS[b.r] - PTS[a.r]) || (ta - tb) || byCost(a, b);
+      });
+      return smear[0];
     }
-    var lowp = legal.slice().sort(function (a, b) { return PTS[a.r] - PTS[b.r] || byCost(a, b); });
-    return lowp[0];
+    var secure = win.filter(function (c) { return !threatened(c, true); }).sort(byCost);
+    if (secure.length && tp + 0 >= 0 && !(isTrump(secure[0], T) && trumpPower(secure[0], T) >= 95 && tp < 10)) return secure[0];
+    return legal.slice().sort(lowPts)[0];
   }
   if (win.length) {
-    var tp = trickPts(trick);
     var cheapest = win.slice().sort(byCost)[0];
-    var costly = isTrump(cheapest, T) && trumpPower(cheapest, T) >= 95;
-    if (tp >= 4 || mySide === 1 || !costly || last) return cheapest;
+    if (last) return cheapest;
+    var safeW = win.filter(function (c) { return !threatened(c, true); }).sort(byCost);
+    var costly = function (c) { return isTrump(c, T) && trumpPower(c, T) >= 95; };
+    if (safeW.length) {
+      if (!costly(safeW[0]) || tp >= 8 || mySide === 1) return safeW[0];
+    } else if (mySide === 1 || tp >= 10) {
+      // niemand sicher: lieber mit dem stärksten Gewinner stechen, wenn viel auf dem Spiel steht
+      return (tp >= 10 ? win.slice().sort(function (a, b) { return cardCost(b, T) - cardCost(a, T); })[0] : cheapest);
+    } else if (tp >= 4 && !costly(cheapest)) {
+      return cheapest;
+    }
   }
-  return legal.slice().sort(function (a, b) { return PTS[a.r] - PTS[b.r] || byCost(a, b); })[0];
+  // Nicht gewinnen: möglichst wenig abgeben, kurze Farbe leeren
+  var junk = legal.slice().sort(function (a, b) {
+    var ta = isTrump(a, T) ? 1 : 0, tb = isTrump(b, T) ? 1 : 0;
+    return (PTS[a.r] - PTS[b.r]) || (ta - tb) || (suitCount(a.s) - suitCount(b.s)) || byCost(a, b);
+  });
+  return junk[0];
 }
 
 // ---- Klopfen / Kontra / Re (Computer) ----
@@ -319,8 +383,13 @@ function gameResult(o) {
   var km = o.kontra ? (o.re ? 4 : 2) : 1;
   var mult = km * (o.bock ? 2 : 1);
   var d = o.declPts;
+  var all = (o.declTricks !== undefined && o.handSize) ? o.declTricks === o.handSize : d === 120;
+  if (d >= 61 && all) {
+    if (o.trump === 'K') return { type: 'normal', win: true, allK: true, base: 0, total: 0, mult: mult, oppKoepfe: mult, km: km };
+    return { type: 'normal', win: true, all: true, base: 6, mult: mult, total: 6 * mult, km: km };
+  }
   if (d >= 61) {
-    var v = base; if (d >= 91) v += 2; if (d === 120) v += 4;
+    var v = base; if (d >= 91) v += 2;
     return { type: 'normal', win: true, base: v, mult: mult, total: v * mult, km: km };
   }
   var v2 = base * 2; if (d < 30) v2 *= 2;
