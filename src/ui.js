@@ -543,6 +543,37 @@ $('bLast').addEventListener('click', function () {
 $('bSort').addEventListener('click', function () { var v = V(); if (v) { S.order = E.sortHand(v.hand, v.trump).map(function (c) { return c.id; }); renderHand(); } });
 window.addEventListener('resize', function () { if (V()) renderHand(); });
 
+
+// ---------- Zurück-Taste: in der installierten App nachfragen, statt sofort zu schließen ----------
+(function () {
+  var standalone = false;
+  try { standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true; } catch (e) {}
+  if (!standalone || !window.history || !history.pushState) return;
+  var leaving = false;
+  function trap() { try { history.pushState({ melde: 1 }, '', location.href); } catch (e) {} }
+  try { history.replaceState({ melde: 0 }, '', location.href); } catch (e) {}
+  trap();
+  function ask() {
+    if (document.getElementById('exitOv')) return;
+    var o = document.createElement('div'); o.id = 'exitOv';
+    o.style.cssText = 'position:fixed;inset:0;background:rgba(12,7,3,.74);display:flex;align-items:center;justify-content:center;padding:16px;z-index:300';
+    o.innerHTML = '<div class="modal" style="background:var(--bg,#f1e8da);color:var(--fg,#241a10);border-radius:16px;padding:20px;max-width:340px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.5)"><h2 style="margin:0 0 6px">App schließen?</h2><p style="margin:0 0 14px">Möchtest du die App wirklich schließen? Ein laufendes Spiel geht dabei verloren.</p><div class="row" style="display:flex;gap:8px"><button class="btn" id="exNo">Weiterspielen</button><button class="btn alt" id="exYes">Schließen</button></div></div>';
+    document.body.appendChild(o);
+    document.getElementById('exNo').addEventListener('click', function () { o.remove(); });
+    document.getElementById('exYes').addEventListener('click', function () {
+      leaving = true; o.remove();
+      try { window.close(); } catch (e) {}
+      try { history.go(-1); setTimeout(function () { history.back(); }, 80); } catch (e) {}
+    });
+  }
+  window.addEventListener('popstate', function () {
+    if (leaving) return;
+    trap();
+    var ex = document.getElementById('exitOv');
+    if (ex) { ex.remove(); return; }
+    ask();
+  });
+})();
 var code = '';
 try { var m = /[?&]raum=([A-Za-z0-9]{4})/.exec(location.search); if (m) code = m[1].toUpperCase(); } catch (e) {}
 S.name = store('melde-name') || '';
